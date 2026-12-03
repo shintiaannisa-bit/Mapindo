@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Brand tokens extracted from Mapindo Auto Repair logo */
+  --color-primary: #13315C;
+  --color-primary-dark: #0B2545;
+  --color-primary-light: #1D447B;
+
+  --color-secondary: #2E6FA7;
+  --color-secondary-light: #4A90C8;
+
+  --color-accent: #F26B21;
+  --color-accent-hover: #D95812;
+  --color-accent-soft: #FFF1E8;
+
+  /* Neutrals */
+  --color-surface: #FFFFFF;
+  --color-background: #F3F6FA;
+  --color-border: #E2E8F0;
+  --color-text-primary: #1F2A37;
+  --color-text-muted: #64748B;
+
+  /* Status */
+  --color-success: #16A34A;
+  --color-success-bg: #DCFCE7;
+  --color-warning: #D97706;
+  --color-warning-bg: #FEF3C7;
+  --color-danger: #DC2626;
+  --color-danger-bg: #FEE2E2;
+  --color-info: #2563EB;
+  --color-info-bg: #DBEAFE;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Barlow Condensed', sans-serif;
+    letter-spacing: 0.01em;
+  }
+}
+
+.bg-navy-gradient {
+  background: linear-gradient(135deg, var(--color-primary-dark) 0%, var(--color-primary) 55%, var(--color-secondary) 100%);
+}
+
+.bg-hero-gradient {
+  background: linear-gradient(160deg, var(--color-primary-dark) 0%, var(--color-primary) 65%, var(--color-primary-light) 100%);
+}
