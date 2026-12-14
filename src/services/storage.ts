@@ -22,6 +22,7 @@ const KEYS = {
   BOOKINGS: 'mapindo_bookings_v2',
   NOTIFICATIONS: 'mapindo_notifications_v2',
   SESSION: 'mapindo_session_v2',
+  SESSION_TOKEN: 'mapindo_session_token_v2',
 } as const;
 
 function readKey<T>(key: string, fallback: T): T {
@@ -120,5 +121,11 @@ export const storage = {
   setSessionUserId: (userId: string | null) => {
     if (userId) localStorage.setItem(KEYS.SESSION, userId);
     else localStorage.removeItem(KEYS.SESSION);
+  },
+
+  getSessionToken: (): string | null => localStorage.getItem(KEYS.SESSION_TOKEN),
+  setSessionToken: (token: string | null) => {
+    if (token) localStorage.setItem(KEYS.SESSION_TOKEN, token);
+    else localStorage.removeItem(KEYS.SESSION_TOKEN);
   },
 };

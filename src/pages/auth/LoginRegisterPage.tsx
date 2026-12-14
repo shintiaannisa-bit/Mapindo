@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Lock, Mail, Phone, User as UserIcon } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -28,12 +28,16 @@ export const LoginRegisterPage: React.FC = () => {
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { login, register } = useAuthStore();
   const { addToast, loadUserData, loadAllBookings } = useAppStore();
   const navigate = useNavigate();
+  const location = useLocation();
+  const resetSuccessMessage =
+    (location.state as { resetSuccessMessage?: string } | null)?.resetSuccessMessage || '';
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
     const nextErrors: Record<string, string> = {};
@@ -52,8 +56,9 @@ export const LoginRegisterPage: React.FC = () => {
     }
     setErrors({});
 
+    setIsSubmitting(true);
     try {
-      const user = login(identifier, password);
+      const user = await login(identifier, password);
       if (user.role === 'admin') {
         loadAllBookings();
         addToast('success', 'Signed in as Workshop Admin.');
@@ -65,10 +70,12 @@ export const LoginRegisterPage: React.FC = () => {
       }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Login failed.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
     const nextErrors: Record<string, string> = {};
@@ -95,8 +102,9 @@ export const LoginRegisterPage: React.FC = () => {
     }
     setErrors({});
 
+    setIsSubmitting(true);
     try {
-      const user = register({
+      const user = await register({
         name: regName,
         email: regEmail,
         phone: regPhone,
@@ -107,6 +115,8 @@ export const LoginRegisterPage: React.FC = () => {
       navigate('/');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Registration failed.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -185,6 +195,15 @@ export const LoginRegisterPage: React.FC = () => {
             </button>
           </div>
 
+          {resetSuccessMessage && (
+            <div
+              role="status"
+              className="mb-4 p-3 rounded-xl bg-status-success-bg text-status-success text-xs font-medium"
+            >
+              {resetSuccessMessage}
+            </div>
+          )}
+
           {formError && (
             <div
               role="alert"
@@ -204,15 +223,25 @@ export const LoginRegisterPage: React.FC = () => {
                 error={errors.identifier}
                 leftIcon={<Mail className="w-4 h-4" />}
               />
-              <Input
-                label="Password"
-                type="password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                error={errors.password}
-                leftIcon={<Lock className="w-4 h-4" />}
-              />
+              <div>
+                <Input
+                  label="Password"
+                  type="password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  error={errors.password}
+                  leftIcon={<Lock className="w-4 h-4" />}
+                />
+                <div className="mt-1.5 text-right">
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-semibold text-secondary hover:text-accent hover:underline"
+                  >
+                    Forgot Password?
+                  </Link>
+                </div>
+              </div>
 
               <div className="flex items-center justify-between">
                 <label className="inline-flex items-center gap-2 text-xs text-ink-muted cursor-pointer">
@@ -226,7 +255,7 @@ export const LoginRegisterPage: React.FC = () => {
                 </label>
               </div>
 
-              <Button type="submit" fullWidth size="lg">
+              <Button type="submit" fullWidth size="lg" isLoading={isSubmitting}>
                 Login
               </Button>
             </form>
@@ -276,7 +305,7 @@ export const LoginRegisterPage: React.FC = () => {
                 error={errors.regConfirm}
                 leftIcon={<Lock className="w-4 h-4" />}
               />
-              <Button type="submit" fullWidth size="lg">
+              <Button type="submit" fullWidth size="lg" isLoading={isSubmitting}>
                 Create Account
               </Button>
             </form>

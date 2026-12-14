@@ -5,14 +5,14 @@ import { User } from '../types';
 interface AuthState {
   user: User | null;
   isLoading: boolean;
-  initAuth: () => void;
-  login: (identifier: string, password: string) => User;
+  initAuth: () => Promise<void>;
+  login: (identifier: string, password: string) => Promise<User>;
   register: (payload: {
     name: string;
     email: string;
     phone: string;
     password: string;
-  }) => User;
+  }) => Promise<User>;
   updateProfile: (
     updates: Partial<
       Pick<
@@ -26,26 +26,26 @@ interface AuthState {
       >
     >
   ) => User;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isLoading: true,
 
-  initAuth: () => {
-    const user = authService.getCurrentUser();
+  initAuth: async () => {
+    const user = await authService.getCurrentUser();
     set({ user, isLoading: false });
   },
 
-  login: (identifier, password) => {
-    const user = authService.login(identifier, password);
+  login: async (identifier, password) => {
+    const user = await authService.login(identifier, password);
     set({ user });
     return user;
   },
 
-  register: (payload) => {
-    const user = authService.register(payload);
+  register: async (payload) => {
+    const user = await authService.register(payload);
     set({ user });
     return user;
   },
@@ -58,8 +58,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return updated;
   },
 
-  logout: () => {
-    authService.logout();
+  logout: async () => {
+    await authService.logout();
     set({ user: null });
   },
 }));

@@ -9,7 +9,9 @@ import { AdminQuoteDetailPage } from './pages/admin/AdminQuoteDetailPage';
 import { AdminQuotesPage } from './pages/admin/AdminQuotesPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
 import { AdminUpdatePage } from './pages/admin/AdminUpdatePage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginRegisterPage } from './pages/auth/LoginRegisterPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { AboutPage } from './pages/customer/AboutPage';
 import { BookingConfirmationPage } from './pages/customer/BookingConfirmationPage';
 import { BookServicePage } from './pages/customer/BookServicePage';
@@ -59,6 +61,8 @@ export const App: React.FC = () => {
       <ToastContainer />
       <Routes>
         <Route path="/login" element={<LoginRegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* Customer Routes */}
         <Route
