@@ -37,7 +37,10 @@ function loadEnvFile(string $path): void {
 }
 
 function envValue(string $key, string $default = ''): string {
-    $val = getenv($key);
+    if (isset($GLOBALS['settings'][$key])) {
+        return (string) $GLOBALS['settings'][$key];
+    }
+    $val = function_exists('getenv') ? getenv($key) : false;
     return ($val !== false && $val !== '') ? $val : $default;
 }
 

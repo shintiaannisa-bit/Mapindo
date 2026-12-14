@@ -15,18 +15,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/mailer.php';
 require_once __DIR__ . '/auth_handlers.php';
 
-loadEnvFile(__DIR__ . '/.env');
-
-$dbHost = envValue('DB_HOST', 'localhost');
-$dbUser = envValue('DB_USER', 'root');
-$dbPass = envValue('DB_PASS', '');
-$dbName = envValue('DB_NAME', 'mapindo');
-
-$conn = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
-if ($conn->connect_error) {
+define('MAPINDO_API', true);
+set_exception_handler(static function (Throwable $e): void {
     http_response_code(500);
-    echo json_encode(["error" => "Database connection failed."]);
-    exit();
+    echo json_encode(['error' => 'Server error. Check database and configuration.']);
+});
+
+$configPath = __DIR__ . '/mapindo-config.php';
+if (file_exists($configPath)) {
+    $settings = require $configPath;
+    if (empty($settings['DB_PASS']) || $settings['DB_PASS'] === 'ISI_PASSWORD_MYSQL') {
+        http_response_code(503);
+        echo json_encode(['error' => 'Database configuration incomplete.']);
+        exit;
+    }
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $conn = new mysqli($settings['DB_HOST'], $settings['DB_USER'], $settings['DB_PASS'], $settings['DB_NAME']);
+    $conn->set_charset('utf8mb4');
+    unset($settings['DB_PASS']);
+} else {
+    loadEnvFile(__DIR__ . '/.env');
+    $dbHost = envValue('DB_HOST', 'localhost');
+    $dbUser = envValue('DB_USER', 'root');
+    $dbPass = envValue('DB_PASS', '');
+    $dbName = envValue('DB_NAME', 'mapindo');
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $conn = new mysqli($dbHost, $dbUser, $dbPass, $dbName);
+    $conn->set_charset('utf8mb4');
 }
 
 $resource = $_GET['resource'] ?? 'bookings';

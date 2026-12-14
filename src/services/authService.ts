@@ -1,9 +1,8 @@
+import { getApiUrl } from '../config/api';
 import { User } from '../types';
 import { storage } from './storage';
 
-const API_URL =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL ||
-  'http://localhost/mapindo-api/api.php';
+const API_URL = getApiUrl();
 
 async function postAuth<T>(resource: string, body: Record<string, unknown>): Promise<T> {
   let res: Response;
@@ -17,7 +16,14 @@ async function postAuth<T>(resource: string, body: Record<string, unknown>): Pro
     throw new Error('Unable to reach authentication server. Please try again.');
   }
 
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawText = await res.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+  } catch {
+    throw new Error('Authentication server returned an invalid response. Please try again.');
+  }
+
   if (!res.ok) {
     const message =
       typeof data.error === 'string' && data.error

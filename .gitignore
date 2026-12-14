@@ -1,7 +1,4 @@
 .vercel
 backend/.env
-
-node_modules/
-dist/
-.env
-*.tsbuildinfo
+**/mapindo-config.php
+mapindo-config.php

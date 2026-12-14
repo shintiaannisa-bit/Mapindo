@@ -1,3 +1,4 @@
+import { getApiUrl } from '../config/api';
 import {
   SEED_BOOKINGS,
   SEED_NOTIFICATIONS,
@@ -13,7 +14,7 @@ import {
   Vehicle,
 } from '../types';
 
-const API_URL = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_URL || 'http://localhost/mapindo-api/api.php';
+const API_URL = getApiUrl();
 
 const KEYS = {
   USERS: 'mapindo_users_v2',

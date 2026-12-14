@@ -12,11 +12,12 @@ import {
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { getApiUrl } from '../../config/api';
 import { useAppStore } from '../../store/useAppStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { RewardItem, UserReward } from '../../types';
 
-const API_BASE_URL = 'https://mapindo.rf.gd/api.php';
+const API_BASE_URL = getApiUrl();
 
 const DEFAULT_REWARDS: RewardItem[] = [
   {
