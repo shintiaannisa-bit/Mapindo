@@ -1,2 +1,7 @@
 .vercel
 backend/.env
+
+node_modules/
+dist/
+.env
+*.tsbuildinfo
