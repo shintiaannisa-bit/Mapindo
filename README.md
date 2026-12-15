@@ -11,38 +11,29 @@ Responsive mobile-first & desktop web application for **Mapindo Auto Repair** �
 - **lucide-react** (icons) & **Recharts** (admin revenue chart)
 - **Vitest** (unit tests for Price Guide, compatibility map, transitions, and quote lock)
 
-## Getting Started
+## Menjalankan demo di Windows
 
-```bash
-npm install
+1. Ekstrak atau clone repo di luar htdocs. Gunakan XAMPP dengan PHP 8.1+, mysqli dan MariaDB. Nyalakan MySQL di XAMPP.
+2. Jalankan `START-MAPINDO.cmd`. Peluncur memakai database **lokal** bernama mapindo_demo, host 127.0.0.1, user root dan password kosong sesuai instalasi standar XAMPP. Untuk akun lokal berbeda, gunakan variabel MAPINDO_LOCAL_USER dan MAPINDO_LOCAL_PASS di sesi terminal pribadi.
+3. Saat pertama dijalankan, peluncur membuat sembilan tabel aplikasi, penanda demo lokal, contoh rewards dan dua akun demo. Simpan password acak yang muncul sekali di terminal. Jangan mengimpor SQL manual jika memakai peluncur.
+4. Buka http://127.0.0.1:8080/login. Gunakan admin@example.test atau customer@example.test. Simulasi email hanya untuk kedua akun lokal ini. Biarkan jendela terminal terbuka selama demo. Gunakan Ctrl+C untuk berhenti.
+
+## Source dan pengujian
+
+Source berasal dari arsip GitHub commit 2f955a0. Nilai password contoh dalam seed frontend dikosongkan. Data akun demo dibuat di database lokal saat menjalankan peluncur. Gunakan data fiktif.
+
+Dengan Node.js 22.12+ jalankan `npm ci`, `npm test`, dan `npm run build`. Untuk pengembangan, jalankan server demo lebih dulu. Di PowerShell terpisah gunakan:
+
+```powershell
+$env:VITE_API_URL="http://127.0.0.1:8080/api.php"
 npm run dev
 ```
 
-Run unit tests:
+Tutup terminal pengembangan sebelum build produksi agar nilai API lokal tidak ikut terpakai. Gunakan `php backend/tests/auth_flow_test.php` untuk tes PHP dengan PDO SQLite pada lingkungan yang sesuai dengan adapter tes. SMTP disimulasikan dalam tes.
 
-```bash
-npm test
-```
+## Database dan hosting
 
-Build for production:
-
-```bash
-npm run build
-```
-
-## Demo Credentials
-
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Customer** | `raisha@mapindo.id` | `password123` |
-| **Admin** | `admin@mapindo.id` | `admin123` |
-
-## Editing the Price Guide
-All reference prices, size/panel/body-class/paint-type multipliers, duration rules, panel-damage compatibility, add-ons, multi-panel discounts, modification guide items, and `QUOTE_EXPIRY_DAYS` (default: `3` days) live in one file:
-- `src/config/priceGuide.ts`
-
-## Workshop Info
-- **Address**: Jl. Raya Bekasi Timur No.123, Bekasi
-- **WhatsApp**: +62 812 3456 7890
-- **Email**: cs@mapindo.id
-- **Operating Hours**: Mon – Sat, 08:00 – 20:00
+- [Panduan database](backend/database/README.md) menjelaskan alternatif instalasi manual untuk database kosong. Jangan ulangi migrasi di server yang sudah dimigrasi.
+- `dist/` adalah build produksi dari source. `deploy/infinityfree/` berisi HTML mandiri beserta PHP dan .htaccess untuk hosting. HTML mandiri adalah snapshot build final sebelumnya dengan nilai password contoh dihapus. Build Vite tidak memperbaruinya secara otomatis.
+- Pertahankan konfigurasi privat server. Lihat `backend/mapindo-config.example.php` untuk nama variabel saja. Jangan masukkan password asli ke Git. Jangan aktifkan simulasi email di server publik.
+- Push GitHub tidak mengunggah berkas ke InfinityFree. Hanya pasang isi folder deploy/infinityfree ke htdocs setelah backup jika memang ingin memperbarui hosting. API PHP harus tersedia di domain yang sama. Hosting statis saja tidak cukup.

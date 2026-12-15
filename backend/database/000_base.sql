@@ -1,0 +1,44 @@
+-- Mapindo: fresh, empty MySQL/MariaDB database only. No production data.
+-- After this file, import ../migrations/001_auth_lockout_reset.sql.
+SET NAMES utf8mb4;
+CREATE TABLE users (
+ id VARCHAR(64) PRIMARY KEY, name VARCHAR(255) NOT NULL,
+ email VARCHAR(190) NOT NULL UNIQUE, phone VARCHAR(40) NOT NULL,
+ password VARCHAR(255) NOT NULL, role VARCHAR(24) NOT NULL DEFAULT 'customer',
+ avatar_url LONGTEXT, saved_payment_methods LONGTEXT,
+ points INT NOT NULL DEFAULT 0, total_earned_points INT NOT NULL DEFAULT 0,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE vehicles (
+ id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(64) NOT NULL,
+ brand VARCHAR(128), model VARCHAR(128), year VARCHAR(12),
+ plate_number VARCHAR(40), color VARCHAR(80), body_class VARCHAR(80),
+ paint_type VARCHAR(80), INDEX (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE bookings (
+ id VARCHAR(64) PRIMARY KEY, booking_code VARCHAR(80), user_id VARCHAR(64) NOT NULL,
+ customer_name VARCHAR(255), vehicle_json LONGTEXT, service_ids_json LONGTEXT,
+ service_label TEXT, scheduled_date VARCHAR(40), scheduled_time VARCHAR(40),
+ damage_items_json LONGTEXT, additional_photos_requested TINYINT DEFAULT 0,
+ additional_photos_reason TEXT, accuracy_confirmed TINYINT DEFAULT 0,
+ status VARCHAR(80), quote_json LONGTEXT, locked_quote_json LONGTEXT,
+ timeline_json LONGTEXT, inspection_result_json LONGTEXT, qc_result_json LONGTEXT,
+ payment_json LONGTEXT, review_json LONGTEXT, points_awarded INT DEFAULT 0,
+ created_at VARCHAR(40), INDEX (user_id), INDEX (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE notifications (
+ id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(64), title VARCHAR(255),
+ message TEXT, type VARCHAR(80), booking_id VARCHAR(64), is_read TINYINT DEFAULT 0,
+ created_at VARCHAR(40), INDEX (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE rewards (
+ id INT AUTO_INCREMENT PRIMARY KEY, title VARCHAR(255) NOT NULL,
+ description TEXT, points_required INT NOT NULL, discount_value INT NOT NULL,
+ is_active TINYINT NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE user_rewards (
+ id INT AUTO_INCREMENT PRIMARY KEY, user_id VARCHAR(64) NOT NULL,
+ reward_id INT NOT NULL, reward_title VARCHAR(255), voucher_code VARCHAR(100) UNIQUE,
+ status VARCHAR(40) DEFAULT 'available', redeemed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ INDEX (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

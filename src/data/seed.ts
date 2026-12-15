@@ -15,7 +15,7 @@ export const SEED_USERS: User[] = [
     name: 'Raisha Aindy',
     email: 'raisha@mapindo.id',
     phone: '+62 812 9876 5432',
-    password: 'password123',
+    password: '',
     role: 'customer',
     savedPaymentMethods: [
       {
@@ -38,7 +38,7 @@ export const SEED_USERS: User[] = [
     name: 'Workshop Admin',
     email: 'admin@mapindo.id',
     phone: '+62 811 2233 4455',
-    password: 'admin123',
+    password: '',
     role: 'admin',
     savedPaymentMethods: [],
   },
