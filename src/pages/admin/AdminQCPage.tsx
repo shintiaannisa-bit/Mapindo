@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button } from '../../components/ui/Button';
@@ -13,9 +13,15 @@ export const AdminQCPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const { bookings, submitQC, addToast } = useAppStore();
+  const { bookings, loadAllBookings, submitQC, addToast } = useAppStore();
 
   const booking = bookings.find((b) => b.id === id);
+
+  useEffect(() => {
+    if (!booking) {
+      void loadAllBookings();
+    }
+  }, [booking, loadAllBookings]);
 
   const [bodyCondition, setBodyCondition] = useState(
     booking?.qcResult?.bodyCondition ?? true
@@ -28,6 +34,19 @@ export const AdminQCPage: React.FC = () => {
   );
   const [notes, setNotes] = useState(booking?.qcResult?.notes ?? '');
   const [error, setError] = useState('');
+  const [initializedBookingId, setInitializedBookingId] = useState<string | null>(
+    booking?.id ?? null
+  );
+
+  useEffect(() => {
+    if (booking && initializedBookingId !== booking.id) {
+      setBodyCondition(booking.qcResult?.bodyCondition ?? true);
+      setPaintingResult(booking.qcResult?.paintingResult ?? true);
+      setFinalInspection(booking.qcResult?.finalInspection ?? true);
+      setNotes(booking.qcResult?.notes ?? '');
+      setInitializedBookingId(booking.id);
+    }
+  }, [booking, initializedBookingId]);
 
   if (!booking) {
     return (
@@ -55,12 +74,12 @@ export const AdminQCPage: React.FC = () => {
     );
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     const passed = bodyCondition && paintingResult && finalInspection;
     try {
-      submitQC({
+      await submitQC({
         bookingId: booking.id,
         qc: {
           bodyCondition,

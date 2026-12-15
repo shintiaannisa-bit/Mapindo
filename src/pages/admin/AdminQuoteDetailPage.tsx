@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Camera, Lock, Plus, Trash2, ZoomIn } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
@@ -23,9 +23,15 @@ import { formatCurrency } from '../../utils/format';
 export const AdminQuoteDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { bookings, sendQuote, requestMorePhotos, addToast } = useAppStore();
+  const { bookings, loadAllBookings, sendQuote, requestMorePhotos, addToast } = useAppStore();
 
   const booking = bookings.find((b) => b.id === id);
+
+  useEffect(() => {
+    if (!booking) {
+      void loadAllBookings();
+    }
+  }, [booking, loadAllBookings]);
 
   const initialItems: QuoteLineItem[] = useMemo(() => {
     if (!booking) return [];
@@ -71,6 +77,22 @@ export const AdminQuoteDetailPage: React.FC = () => {
   );
   const [adminNote, setAdminNote] = useState(booking?.quote?.adminNote || '');
   const [error, setError] = useState('');
+  const [initializedBookingId, setInitializedBookingId] = useState<string | null>(
+    booking?.id ?? null
+  );
+
+  useEffect(() => {
+    if (booking && initializedBookingId !== booking.id) {
+      setItems(initialItems);
+      setAddOns(booking.quote?.addOns || []);
+      setDiscountPercent(
+        booking.quote?.discountPercent ??
+          getMultiPanelDiscountPercent(booking.damageItems.length)
+      );
+      setAdminNote(booking.quote?.adminNote || '');
+      setInitializedBookingId(booking.id);
+    }
+  }, [booking, initialItems, initializedBookingId]);
 
   const [zoomPhoto, setZoomPhoto] = useState<string | null>(null);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -122,10 +144,10 @@ export const AdminQuoteDetailPage: React.FC = () => {
     ]);
   };
 
-  const handleSendQuote = () => {
+  const handleSendQuote = async () => {
     setError('');
     try {
-      sendQuote({
+      await sendQuote({
         bookingId: booking.id,
         items,
         addOns,
@@ -139,9 +161,9 @@ export const AdminQuoteDetailPage: React.FC = () => {
     }
   };
 
-  const handleRequestInfo = () => {
+  const handleRequestInfo = async () => {
     try {
-      requestMorePhotos(booking.id, infoReason);
+      await requestMorePhotos(booking.id, infoReason);
       setInfoModalOpen(false);
       addToast('info', 'Requested additional photos/info from customer.');
       navigate('/admin/quotes');

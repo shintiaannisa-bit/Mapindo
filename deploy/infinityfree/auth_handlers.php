@@ -35,31 +35,32 @@ function getClientIp(): string {
 
 /**
  * Simple sliding-window rate limiter backed by `auth_rate_limits` table.
+ * Uses PHP timestamps via TIMESTAMPDIFF so MySQL/PHP timezone differences never break expiry.
  * Returns true if allowed, false if rate limit exceeded.
  */
 function checkRateLimit(mysqli $conn, string $action, string $identifier, int $maxAttempts, int $windowSeconds): bool {
     $key = hash('sha256', $action . '|' . $identifier);
-    $now = time();
+    $nowStr = date('Y-m-d H:i:s');
 
-    $stmt = $conn->prepare('SELECT attempts, UNIX_TIMESTAMP(window_start) AS win_ts FROM auth_rate_limits WHERE rate_key = ? LIMIT 1');
-    $stmt->bind_param('s', $key);
+    $stmt = $conn->prepare(
+        'SELECT attempts, TIMESTAMPDIFF(SECOND, window_start, ?) AS elapsed_seconds FROM auth_rate_limits WHERE rate_key = ? LIMIT 1'
+    );
+    $stmt->bind_param('ss', $nowStr, $key);
     $stmt->execute();
     $res = $stmt->get_result();
     $row = $res ? $res->fetch_assoc() : null;
 
     if (!$row) {
-        $winStart = date('Y-m-d H:i:s', $now);
         $ins = $conn->prepare('INSERT INTO auth_rate_limits (rate_key, attempts, window_start) VALUES (?, 1, ?)');
-        $ins->bind_param('ss', $key, $winStart);
+        $ins->bind_param('ss', $key, $nowStr);
         $ins->execute();
         return true;
     }
 
-    $winTs = (int)$row['win_ts'];
-    if (($now - $winTs) >= $windowSeconds) {
-        $winStart = date('Y-m-d H:i:s', $now);
+    $elapsed = (int)$row['elapsed_seconds'];
+    if ($elapsed >= $windowSeconds || $elapsed < 0) {
         $upd = $conn->prepare('UPDATE auth_rate_limits SET attempts = 1, window_start = ? WHERE rate_key = ?');
-        $upd->bind_param('ss', $winStart, $key);
+        $upd->bind_param('ss', $nowStr, $key);
         $upd->execute();
         return true;
     }
@@ -72,6 +73,13 @@ function checkRateLimit(mysqli $conn, string $action, string $identifier, int $m
     $inc->bind_param('s', $key);
     $inc->execute();
     return true;
+}
+
+function clearRateLimit(mysqli $conn, string $action, string $identifier): void {
+    $key = hash('sha256', $action . '|' . $identifier);
+    $stmt = $conn->prepare('DELETE FROM auth_rate_limits WHERE rate_key = ?');
+    $stmt->bind_param('s', $key);
+    $stmt->execute();
 }
 
 function sanitizeUserForResponse(array $r): array {
@@ -133,12 +141,6 @@ function verifyUserPassword(mysqli $conn, array $userRow, string $plainPassword)
 
 function handleAuthLogin(mysqli $conn, array $input): void {
     $ip = getClientIp();
-    if (!checkRateLimit($conn, 'login', $ip, 20, 300)) {
-        http_response_code(429);
-        echo json_encode(['error' => 'Too many login attempts. Please wait a few minutes and try again.']);
-        return;
-    }
-
     $identifier = trim((string)($input['identifier'] ?? ''));
     $password = (string)($input['password'] ?? '');
 
@@ -159,22 +161,39 @@ function handleAuthLogin(mysqli $conn, array $input): void {
     $res = $stmt->get_result();
     $user = $res ? $res->fetch_assoc() : null;
 
-    // Do not reveal whether the account exists
-    if (!$user) {
-        http_response_code(401);
-        echo json_encode(['error' => GENERIC_LOGIN_ERROR]);
+    // Valid, unlocked credentials are never blocked by failed-attempt rate limits
+    if ($user && (int)($user['is_locked'] ?? 0) === 0 && verifyUserPassword($conn, $user, $password)) {
+        $resetStmt = $conn->prepare(
+            'UPDATE users SET failed_login_attempts = 0, is_locked = 0, locked_at = NULL WHERE id = ?'
+        );
+        $resetStmt->bind_param('s', $user['id']);
+        $resetStmt->execute();
+
+        clearRateLimit($conn, 'login', $ip);
+        clearRateLimit($conn, 'login_failed', $ip);
+        clearRateLimit($conn, 'login_failed', $ip . '|' . $normalizedEmail);
+        if (!empty($user['email'])) {
+            clearRateLimit($conn, 'login_failed', $ip . '|' . strtolower((string)$user['email']));
+        }
+
+        // Remove stale expired or revoked sessions for this user so returning after long inactivity stays clean
+        $nowStr = date('Y-m-d H:i:s');
+        $cleanStmt = $conn->prepare(
+            'DELETE FROM user_sessions WHERE user_id = ? AND (expires_at <= ? OR revoked_at IS NOT NULL)'
+        );
+        $cleanStmt->bind_param('ss', $user['id'], $nowStr);
+        $cleanStmt->execute();
+
+        $sessionToken = createUserSession($conn, $user['id']);
+        echo json_encode([
+            'user' => sanitizeUserForResponse($user),
+            'sessionToken' => $sessionToken,
+        ]);
         return;
     }
 
-    // Locked accounts cannot log in even with the correct password
-    if ((int)($user['is_locked'] ?? 0) === 1) {
-        http_response_code(401);
-        echo json_encode(['error' => GENERIC_LOGIN_ERROR]);
-        return;
-    }
-
-    $isValid = verifyUserPassword($conn, $user, $password);
-    if (!$isValid) {
+    // Track failed attempts per account+IP and per IP (never triggered by normal login/logout)
+    if ($user && (int)($user['is_locked'] ?? 0) === 0) {
         $attempts = (int)($user['failed_login_attempts'] ?? 0) + 1;
         $shouldLock = $attempts >= MAX_FAILED_LOGIN_ATTEMPTS ? 1 : 0;
         $lockedAt = $shouldLock ? date('Y-m-d H:i:s') : null;
@@ -184,24 +203,18 @@ function handleAuthLogin(mysqli $conn, array $input): void {
         );
         $upd->bind_param('iiss', $attempts, $shouldLock, $lockedAt, $user['id']);
         $upd->execute();
+    }
 
-        http_response_code(401);
-        echo json_encode(['error' => GENERIC_LOGIN_ERROR]);
+    $acctAllowed = checkRateLimit($conn, 'login_failed', $ip . '|' . $normalizedEmail, 5, 300);
+    $ipAllowed = checkRateLimit($conn, 'login_failed', $ip, 20, 300);
+    if (!$acctAllowed || !$ipAllowed) {
+        http_response_code(429);
+        echo json_encode(['error' => 'Too many login attempts. Please wait a few minutes and try again.']);
         return;
     }
 
-    // Successful login before lockout resets failed_login_attempts to 0
-    $resetStmt = $conn->prepare(
-        'UPDATE users SET failed_login_attempts = 0, is_locked = 0, locked_at = NULL WHERE id = ?'
-    );
-    $resetStmt->bind_param('s', $user['id']);
-    $resetStmt->execute();
-
-    $sessionToken = createUserSession($conn, $user['id']);
-    echo json_encode([
-        'user' => sanitizeUserForResponse($user),
-        'sessionToken' => $sessionToken,
-    ]);
+    http_response_code(401);
+    echo json_encode(['error' => GENERIC_LOGIN_ERROR]);
 }
 
 function handleAuthRegister(mysqli $conn, array $input): void {

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, Lock, Upload, XCircle } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
@@ -18,11 +18,17 @@ export const AdminUpdatePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const { bookings, updateRepairProgress, submitInspection, addToast } =
+  const { bookings, loadAllBookings, updateRepairProgress, submitInspection, addToast } =
     useAppStore();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const booking = bookings.find((b) => b.id === id);
+
+  useEffect(() => {
+    if (!booking) {
+      void loadAllBookings();
+    }
+  }, [booking, loadAllBookings]);
 
   // Default next allowed stage
   const getNextStage = (current: BookingStatus): BookingStatus => {
@@ -37,6 +43,16 @@ export const AdminUpdatePage: React.FC = () => {
   const [stage, setStage] = useState<BookingStatus>(
     booking ? getNextStage(booking.status) : 'Received'
   );
+  const [initializedBookingId, setInitializedBookingId] = useState<string | null>(
+    booking?.id ?? null
+  );
+
+  useEffect(() => {
+    if (booking && initializedBookingId !== booking.id) {
+      setStage(getNextStage(booking.status));
+      setInitializedBookingId(booking.id);
+    }
+  }, [booking, initializedBookingId]);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string>('');
@@ -70,11 +86,11 @@ export const AdminUpdatePage: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
-  const handleInspectionSubmit = (e: React.FormEvent) => {
+  const handleInspectionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      submitInspection({
+      await submitInspection({
         bookingId: booking.id,
         passed: inspectionPassed,
         notes: inspectionNotes,
@@ -93,7 +109,7 @@ export const AdminUpdatePage: React.FC = () => {
     }
   };
 
-  const handleProgressSubmit = (e: React.FormEvent) => {
+  const handleProgressSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     const check = isTransitionAllowed(booking.status, stage, reason);
@@ -103,7 +119,7 @@ export const AdminUpdatePage: React.FC = () => {
     }
 
     try {
-      updateRepairProgress({
+      await updateRepairProgress({
         bookingId: booking.id,
         stage,
         note: note.trim() || undefined,

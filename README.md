@@ -1,39 +1,25 @@
 # Mapindo Auto Repair
 
-Responsive mobile-first & desktop web application for **Mapindo Auto Repair** — *Professional Finishing & Bodywork*.  
-> *"Mapindo – Your Car, Our Priority"*
+## Demo di laptop Windows
 
-## Tech Stack
-- **React 18 + Vite + TypeScript (strict)**
-- **Tailwind CSS** (brand tokens in `src/index.css` & `tailwind.config.js`)
-- **React Router v6** (role-based route guards for Customer & Admin)
-- **Zustand** (auth, app state, multi-step booking draft)
-- **lucide-react** (icons) & **Recharts** (admin revenue chart)
-- **Vitest** (unit tests for Price Guide, compatibility map, transitions, and quote lock)
+1. Ekstrak ZIP ke folder baru di luar htdocs. Gunakan XAMPP dengan PHP 8.1+ dan MySQL atau MariaDB.
+2. Klik Start untuk MySQL di XAMPP. Peluncur memakai konfigurasi lokal standar (127.0.0.1, root, tanpa password). Bila berbeda, sesuaikan DB_USER dan DB_PASS secara privat pada salinan lokal START-MAPINDO.cmd. Jangan bagikan kembali salinan yang sudah diisi.
+3. Klik dua kali START-MAPINDO.cmd. Saat pertama dibuka peluncur membuat database baru mapindo_demo, sembilan tabel aplikasi, satu penanda lokal, contoh reward, serta dua akun demo. Database dengan nama sama tanpa penanda akan ditolak. Jangan impor SQL secara manual jika menggunakan peluncur ini.
+4. Simpan password acak yang muncul sekali di terminal untuk admin@example.test dan customer@example.test. Biarkan terminal terbuka. Buka http://127.0.0.1:8080/login.
+5. Simulasi email hanya untuk dua akun lokal tersebut. Gunakan Forgot Password untuk mengganti password. Hentikan server dengan Ctrl+C. Database tetap ada.
 
-## Menjalankan demo di Windows
+## Isi paket
 
-1. Ekstrak atau clone repo di luar htdocs. Gunakan XAMPP dengan PHP 8.1+, mysqli dan MariaDB. Nyalakan MySQL di XAMPP.
-2. Jalankan `START-MAPINDO.cmd`. Peluncur memakai database **lokal** bernama mapindo_demo, host 127.0.0.1, user root dan password kosong sesuai instalasi standar XAMPP. Untuk akun lokal berbeda, gunakan variabel MAPINDO_LOCAL_USER dan MAPINDO_LOCAL_PASS di sesi terminal pribadi.
-3. Saat pertama dijalankan, peluncur membuat sembilan tabel aplikasi, penanda demo lokal, contoh rewards dan dua akun demo. Simpan password acak yang muncul sekali di terminal. Jangan mengimpor SQL manual jika memakai peluncur.
-4. Buka http://127.0.0.1:8080/login. Gunakan admin@example.test atau customer@example.test. Simulasi email hanya untuk kedua akun lokal ini. Biarkan jendela terminal terbuka selama demo. Gunakan Ctrl+C untuk berhenti.
+- src dan public berisi source React, TypeScript dan Tailwind. Source awal dipulihkan dari d03fb27. Integrasi API, pemulihan password dan sesi direkonstruksi berdasarkan backend dari Mapindo-FINAL.zip. Source ini tidak identik dengan commit 2f955a0.
+- dist adalah hasil build baru dari source ini. START-MAPINDO.cmd memakai folder ini dan backend PHP. Tidak perlu npm untuk menjalankan demo.
+- backend berisi API, handler autentikasi, mailer, contoh konfigurasi dan SQL. mapindo-full.sql menyatukan 000, 001 dan 002 untuk instalasi manual di database kosong. SQL direkonstruksi dari query PHP dan informasi migrasi, bukan dump server. Akun demo hanya dibuat peluncur lokal.
+- deploy/infinityfree adalah salinan terpisah untuk hosting. Halaman mandiri memakai build final yang diberikan dengan dua nilai password contoh dikosongkan. File ini berbeda dari dist. Pertahankan mapindo-config.php di server. Jangan upload seluruh paket atau file konfigurasi contoh ke htdocs. Jangan aktifkan demo di server publik.
+- Riwayat Git, node_modules, data pengguna, konfigurasi privat, file pengujian PHP asli yang tidak tersedia dan arsip lama tidak disertakan.
 
-## Source dan pengujian
+## Mengedit aplikasi
 
-Source berasal dari arsip GitHub commit 2f955a0. Nilai password contoh dalam seed frontend dikosongkan. Data akun demo dibuat di database lokal saat menjalankan peluncur. Gunakan data fiktif.
+Gunakan Node.js 22.12+ dan jalankan npm ci, npm test, lalu npm run build. Untuk mode pengembangan jalankan START-MAPINDO.cmd terlebih dulu lalu npm run dev di terminal kedua. Vite meneruskan /api.php ke port 8080. Perubahan build tidak otomatis memperbarui deploy/infinityfree. Untuk melihat salinan GitHub asli gunakan https://github.com/shintiaannisa-bit/Mapindo/tree/2f955a0 secara terpisah.
 
-Dengan Node.js 22.12+ jalankan `npm ci`, `npm test`, dan `npm run build`. Untuk pengembangan, jalankan server demo lebih dulu. Di PowerShell terpisah gunakan:
+## Batas verifikasi
 
-```powershell
-$env:VITE_API_URL="http://127.0.0.1:8080/api.php"
-npm run dev
-```
-
-Tutup terminal pengembangan sebelum build produksi agar nilai API lokal tidak ikut terpakai. Gunakan `php backend/tests/auth_flow_test.php` untuk tes PHP dengan PDO SQLite pada lingkungan yang sesuai dengan adapter tes. SMTP disimulasikan dalam tes.
-
-## Database dan hosting
-
-- [Panduan database](backend/database/README.md) menjelaskan alternatif instalasi manual untuk database kosong. Jangan ulangi migrasi di server yang sudah dimigrasi.
-- `dist/` adalah build produksi dari source. `deploy/infinityfree/` berisi HTML mandiri beserta PHP dan .htaccess untuk hosting. HTML mandiri adalah snapshot build final sebelumnya dengan nilai password contoh dihapus. Build Vite tidak memperbaruinya secara otomatis.
-- Pertahankan konfigurasi privat server. Lihat `backend/mapindo-config.example.php` untuk nama variabel saja. Jangan masukkan password asli ke Git. Jangan aktifkan simulasi email di server publik.
-- Push GitHub tidak mengunggah berkas ke InfinityFree. Hanya pasang isi folder deploy/infinityfree ke htdocs setelah backup jika memang ingin memperbarui hosting. API PHP harus tersedia di domain yang sama. Hosting statis saja tidak cukup.
+Build dan lima tes frontend lulus. Tes tersebut mencakup harga dan booking. PHP diperiksa secara sintaksis dengan parser. Server XAMPP, SQL MySQL, integrasi login, email dan peluncur Windows belum diuji langsung. Gunakan data fiktif di lingkungan lokal. Jangan membagikan ulang hasil ekstrak yang berisi konfigurasi pribadi.

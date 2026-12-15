@@ -1,157 +1,101 @@
-import { getApiUrl } from '../config/api';
 import { User } from '../types';
 import { storage } from './storage';
+import { getApiUrl } from '../config/api';
 
-const API_URL = getApiUrl();
+type Reply = {
+  user?: User;
+  sessionToken?: string;
+  error?: string;
+  message?: string;
+  valid?: boolean;
+  simulatedEmail?: { resetPath: string; to: string; expiresInMinutes: number };
+};
 
-async function postAuth<T>(resource: string, body: Record<string, unknown>): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}?resource=${resource}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new Error('Unable to reach authentication server. Please try again.');
+export async function requestAuth(action: string, body: object): Promise<Reply> {
+  const response = await fetch(getApiUrl() + '?resource=auth_' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data: Reply = await response.json().catch(() => {
+    throw new Error('The PHP API did not return JSON.');
+  });
+  if (!response.ok || data.error) {
+    throw new Error(data.error || 'Authentication request failed.');
   }
-
-  const rawText = await res.text();
-  let data: Record<string, unknown> = {};
-  try {
-    data = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
-  } catch {
-    throw new Error('Authentication server returned an invalid response. Please try again.');
-  }
-
-  if (!res.ok) {
-    const message =
-      typeof data.error === 'string' && data.error
-        ? data.error
-        : 'Authentication request failed.';
-    throw new Error(message);
-  }
-  return data as T;
+  return data;
 }
 
-export interface SimulatedResetEmail {
-  to: string;
-  toName: string;
-  subject: string;
-  resetPath: string;
-  expiresInMinutes: number;
-  sentAt: string;
+const key = 'mapindo_auth_token';
+
+function token() {
+  return sessionStorage.getItem(key) || localStorage.getItem(key);
+}
+
+function clear() {
+  sessionStorage.removeItem(key);
+  localStorage.removeItem(key);
+  storage.setSessionUserId(null);
+}
+
+async function signIn(action: string, payload: object, remember: boolean) {
+  const data = await requestAuth(action, payload);
+  if (!data.user || !data.sessionToken) throw new Error('Incomplete login response.');
+  clear();
+  (remember ? localStorage : sessionStorage).setItem(key, data.sessionToken);
+  storage.setSessionUserId(data.user.id);
+  storage.upsertUserCache(data.user);
+  return data.user;
 }
 
 export const authService = {
-  async login(identifier: string, password: string): Promise<User> {
-    const data = await postAuth<{ user: User; sessionToken: string }>('auth_login', {
-      identifier,
-      password,
-    });
-    storage.setSessionUserId(data.user.id);
-    storage.setSessionToken(data.sessionToken);
-
-    const users = storage.getUsers();
-    const exists = users.some((u) => u.id === data.user.id);
-    if (exists) {
-      storage.setUsers(users.map((u) => (u.id === data.user.id ? data.user : u)));
-    } else {
-      storage.setUsers([...users, data.user]);
-    }
-    return data.user;
+  login(identifier: string, password: string, remember = true) {
+    return signIn('login', { identifier, password }, remember);
   },
 
-  async register(payload: {
-    name: string;
-    email: string;
-    phone: string;
-    password: string;
-  }): Promise<User> {
-    const data = await postAuth<{ user: User; sessionToken: string }>('auth_register', payload);
-    storage.setSessionUserId(data.user.id);
-    storage.setSessionToken(data.sessionToken);
-
-    const users = storage.getUsers();
-    storage.setUsers([...users, data.user]);
-    return data.user;
+  register(payload: { name: string; email: string; phone: string; password: string }) {
+    return signIn('register', payload, true);
   },
 
-  async getCurrentUser(): Promise<User | null> {
-    const token = storage.getSessionToken();
-    if (!token) {
-      storage.setSessionUserId(null);
+  async getCurrentUser() {
+    const sessionToken = token();
+    if (!sessionToken) return null;
+    try {
+      const data = await requestAuth('session', { sessionToken });
+      if (data.user) {
+        storage.upsertUserCache(data.user);
+        storage.setSessionUserId(data.user.id);
+        return data.user;
+      }
+      clear();
+      return null;
+    } catch {
+      clear();
       return null;
     }
-    try {
-      const data = await postAuth<{ user: User }>('auth_session', { sessionToken: token });
-      storage.setSessionUserId(data.user.id);
-      return data.user;
-    } catch {
-      storage.setSessionToken(null);
-      storage.setSessionUserId(null);
-      return null;
-    }
-  },
-
-  async requestPasswordReset(email: string): Promise<{
-    message: string;
-    demoMode?: boolean;
-    simulatedEmail?: SimulatedResetEmail;
-  }> {
-    return postAuth<{
-      success: boolean;
-      message: string;
-      demoMode?: boolean;
-      simulatedEmail?: SimulatedResetEmail;
-    }>('auth_forgot_password', {
-      email,
-    });
-  },
-
-  async validateResetToken(token: string): Promise<boolean> {
-    try {
-      const data = await postAuth<{ valid: boolean }>('auth_validate_reset_token', {
-        token,
-      });
-      return Boolean(data.valid);
-    } catch {
-      return false;
-    }
-  },
-
-  async resetPassword(payload: {
-    token: string;
-    newPassword: string;
-    confirmPassword: string;
-  }): Promise<{ message: string }> {
-    return postAuth<{ success: boolean; message: string }>('auth_reset_password', payload);
   },
 
   updateProfile(
     userId: string,
-    updates: Partial<
-      Pick<
-        User,
-        'name' | 'email' | 'phone' | 'savedPaymentMethods' | 'points' | 'totalEarnedPoints'
-      >
-    >
+    updates: Partial<Pick<User, 'name' | 'email' | 'phone' | 'savedPaymentMethods'>>
   ): User {
     const users = storage.getUsers();
     const idx = users.findIndex((u) => u.id === userId);
     if (idx === -1) throw new Error('User not found.');
     const updated = { ...users[idx], ...updates };
     users[idx] = updated;
-    storage.setUsers(users);
+    storage.setUsers(users, true);
+    void storage.saveUsersToBackend([updated]).catch((err) => {
+      console.warn('[MySQL Sync] Failed to save profile update:', err);
+    });
     return updated;
   },
 
-  async logout(): Promise<void> {
-    const token = storage.getSessionToken();
-    storage.setSessionToken(null);
-    storage.setSessionUserId(null);
-    if (token) {
-      await postAuth('auth_logout', { sessionToken: token }).catch(() => undefined);
+  logout() {
+    const sessionToken = token();
+    clear();
+    if (sessionToken) {
+      void requestAuth('logout', { sessionToken }).catch(() => undefined);
     }
   },
 };

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, Clock } from 'lucide-react';
 import { AppShell } from '../../components/layout/AppShell';
@@ -6,12 +6,22 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { bookingService } from '../../services/bookingService';
+import { useAppStore } from '../../store/useAppStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import { formatDate } from '../../utils/format';
 
 export const BookingConfirmationPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const booking = id ? bookingService.getById(id) : undefined;
+  const user = useAuthStore((s) => s.user);
+  const { bookings, loadUserData } = useAppStore();
+  const booking = bookings.find((b) => b.id === id) || (id ? bookingService.getById(id) : undefined);
+
+  useEffect(() => {
+    if (!booking && user) {
+      void loadUserData(user.id);
+    }
+  }, [booking, user, loadUserData]);
 
   return (
     <AppShell title="Request Submitted">

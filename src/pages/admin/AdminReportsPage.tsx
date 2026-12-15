@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -17,12 +17,16 @@ import { useAppStore } from '../../store/useAppStore';
 import { formatCurrency, formatDate } from '../../utils/format';
 
 export const AdminReportsPage: React.FC = () => {
-  const bookings = useAppStore((s) => s.bookings);
+  const { bookings, loadAllBookings } = useAppStore();
   const [tab, setTab] = useState<'transactions' | 'bookings' | 'customers'>(
     'transactions'
   );
   const [startDate, setStartDate] = useState('2025-11-01');
   const [endDate, setEndDate] = useState('2026-12-31');
+
+  useEffect(() => {
+    void loadAllBookings();
+  }, [loadAllBookings]);
 
   const filtered = useMemo(
     () => reportService.getFilteredBookings(startDate, endDate),

@@ -32,7 +32,7 @@ const SIZES: DamageSize[] = [
 export const DamageReportPage: React.FC = () => {
   const draft = useBookingDraftStore();
   const user = useAuthStore((s) => s.user);
-  const { loadUserData, addToast } = useAppStore();
+  const { createBooking, addToast } = useAppStore();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -47,6 +47,7 @@ export const DamageReportPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [itemError, setItemError] = useState('');
   const [submitError, setSubmitError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePanelChange = (nextPanel: PanelId) => {
     setPanelId(nextPanel);
@@ -71,18 +72,52 @@ export const DamageReportPage: React.FC = () => {
     }
   }, [panelId, damageTypeId, severity, size, draft.bodyClass, draft.paintType]);
 
+  const readImageAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') {
+          reject(new Error('Invalid image data.'));
+          return;
+        }
+        const rawDataUrl = reader.result;
+        if (file.size <= 250 * 1024 || typeof document === 'undefined') {
+          resolve(rawDataUrl);
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => resolve(rawDataUrl);
+        img.onload = () => {
+          const maxDim = 1280;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(rawDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.78);
+          resolve(compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+
   const handleFiles = (files: FileList | null) => {
     if (!files) return;
     Array.from(files).forEach((file) => {
       if (!file.type.startsWith('image/')) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setPhotos((prev) => [...prev, reader.result as string]);
-          setItemError('');
-        }
-      };
-      reader.readAsDataURL(file);
+      void readImageAsDataUrl(file).then((dataUrl) => {
+        setPhotos((prev) => [...prev, dataUrl]);
+        setItemError('');
+      }).catch(() => undefined);
     });
   };
 
@@ -130,8 +165,8 @@ export const DamageReportPage: React.FC = () => {
     );
   }, [draft.damageItems]);
 
-  const handleSubmitRequest = () => {
-    if (!user) return;
+  const handleSubmitRequest = async () => {
+    if (!user || isSubmitting) return;
     if (draft.damageItems.length === 0) {
       setSubmitError('Please add at least one damage item to your request.');
       return;
@@ -147,29 +182,39 @@ export const DamageReportPage: React.FC = () => {
     const serviceLabel =
       services.map((s) => s.name).join(' + ') || 'Body Repair';
 
-    const created = bookingService.createBooking({
-      userId: user.id,
-      customerName: user.name,
-      vehicle: {
-        brand: draft.vehicleBrand || 'Honda',
-        model: draft.vehicleModel || 'Civic RS',
-        year: draft.vehicleYear || 2023,
-        plateNumber: draft.plateNumber || 'B 1428 KJL',
-        bodyClass: draft.bodyClass,
-        paintType: draft.paintType,
-      },
-      serviceIds: draft.serviceIds,
-      serviceLabel,
-      scheduledDate: draft.scheduledDate,
-      scheduledTime: draft.scheduledTime,
-      damageItems: draft.damageItems,
-      accuracyConfirmed: draft.accuracyConfirmed,
-    });
+    setSubmitError('');
+    setIsSubmitting(true);
+    try {
+      const created = await createBooking({
+        userId: user.id,
+        customerName: user.name,
+        vehicle: {
+          brand: draft.vehicleBrand || 'Honda',
+          model: draft.vehicleModel || 'Civic RS',
+          year: draft.vehicleYear || 2023,
+          plateNumber: draft.plateNumber || 'B 1428 KJL',
+          bodyClass: draft.bodyClass,
+          paintType: draft.paintType,
+        },
+        serviceIds: draft.serviceIds,
+        serviceLabel,
+        scheduledDate: draft.scheduledDate,
+        scheduledTime: draft.scheduledTime,
+        damageItems: draft.damageItems,
+        accuracyConfirmed: draft.accuracyConfirmed,
+      });
 
-    loadUserData(user.id);
-    draft.resetDraft();
-    addToast('success', 'Request submitted! Waiting for workshop quote.');
-    navigate(`/book/confirmation/${created.id}`);
+      draft.resetDraft();
+      addToast('success', 'Request submitted! Waiting for workshop quote.');
+      navigate(`/book/confirmation/${created.id}`);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to submit order. Please try again.';
+      setSubmitError(msg);
+      addToast('error', msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -413,7 +458,7 @@ export const DamageReportPage: React.FC = () => {
               <p className="text-xs text-status-danger font-medium">{submitError}</p>
             )}
 
-            <Button fullWidth size="lg" onClick={handleSubmitRequest}>
+            <Button fullWidth size="lg" isLoading={isSubmitting} onClick={handleSubmitRequest}>
               Submit Request
             </Button>
           </Card>

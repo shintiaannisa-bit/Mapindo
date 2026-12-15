@@ -10,8 +10,8 @@ import { AdminQuotesPage } from './pages/admin/AdminQuotesPage';
 import { AdminReportsPage } from './pages/admin/AdminReportsPage';
 import { AdminUpdatePage } from './pages/admin/AdminUpdatePage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
-import { LoginRegisterPage } from './pages/auth/LoginRegisterPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { LoginRegisterPage } from './pages/auth/LoginRegisterPage';
 import { AboutPage } from './pages/customer/AboutPage';
 import { BookingConfirmationPage } from './pages/customer/BookingConfirmationPage';
 import { BookServicePage } from './pages/customer/BookServicePage';
@@ -33,7 +33,7 @@ import { useAuthStore } from './store/useAuthStore';
 
 export const App: React.FC = () => {
   const [showSplash, setShowSplash] = useState(true);
-  const { user, initAuth } = useAuthStore();
+  const { user, isLoading, initAuth } = useAuthStore();
   const { loadUserData, loadAllBookings } = useAppStore();
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export const App: React.FC = () => {
     }
   }, [user, loadUserData, loadAllBookings]);
 
-  if (showSplash) {
+  if (showSplash || isLoading) {
     return <SplashScreen />;
   }
 
@@ -60,9 +60,9 @@ export const App: React.FC = () => {
     <BrowserRouter>
       <ToastContainer />
       <Routes>
-        <Route path="/login" element={<LoginRegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/login" element={<LoginRegisterPage />} />
 
         {/* Customer Routes */}
         <Route

@@ -25,6 +25,9 @@ export const vehicleService = {
 
   remove(id: string): void {
     const all = storage.getVehicles().filter((v) => v.id !== id);
-    storage.setVehicles(all);
+    storage.setVehicles(all, true);
+    void storage.deleteVehicleFromBackend(id).catch((err) => {
+      console.warn('[MySQL Sync] Failed to delete vehicle:', err);
+    });
   },
 };

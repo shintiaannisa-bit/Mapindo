@@ -1,5 +1,5 @@
 -- Mapindo: fresh, empty MySQL/MariaDB database only. No production data.
--- Includes authentication migration and example rewards. Run once.
+-- After this file, import ../migrations/001_auth_lockout_reset.sql.
 SET NAMES utf8mb4;
 CREATE TABLE users (
  id VARCHAR(64) PRIMARY KEY, name VARCHAR(255) NOT NULL,
@@ -42,50 +42,23 @@ CREATE TABLE user_rewards (
  status VARCHAR(40) DEFAULT 'available', redeemed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  INDEX (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- Migration: 001_auth_lockout_reset.sql
--- Adds Account Lockout, Password Reset Tokens, Active Sessions, and Rate Limiting
--- Preserves all existing users, bookings, vehicles, notifications, and rewards data.
-
--- 1. Add lockout tracking columns to existing `users` table
-ALTER TABLE users
-  ADD COLUMN failed_login_attempts INT NOT NULL DEFAULT 0,
-  ADD COLUMN is_locked TINYINT(1) NOT NULL DEFAULT 0,
-  ADD COLUMN locked_at DATETIME NULL;
-
--- 2. Table for single-use, 15-minute expiring password reset tokens (hashed only)
-CREATE TABLE IF NOT EXISTS password_reset_tokens (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id VARCHAR(64) NOT NULL,
-  token_hash CHAR(64) NOT NULL,
-  expires_at DATETIME NOT NULL,
-  used_at DATETIME NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_prt_token_hash (token_hash),
-  INDEX idx_prt_user_id (user_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 3. Table for active user sessions (allows invalidating all sessions on password reset)
-CREATE TABLE IF NOT EXISTS user_sessions (
-  id VARCHAR(64) PRIMARY KEY,
-  user_id VARCHAR(64) NOT NULL,
-  token_hash CHAR(64) NOT NULL,
-  expires_at DATETIME NOT NULL,
-  revoked_at DATETIME NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_us_user_id (user_id),
-  INDEX idx_us_token_hash (token_hash)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- 4. Table for backend rate limiting (login & forgot-password requests)
-CREATE TABLE IF NOT EXISTS auth_rate_limits (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  rate_key VARCHAR(128) NOT NULL,
-  attempts INT NOT NULL DEFAULT 1,
-  window_start DATETIME NOT NULL,
-  UNIQUE KEY uq_rate_key (rate_key)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
+-- Fresh install only. Run once after 000_base.sql.
+ALTER TABLE users ADD COLUMN failed_login_attempts INT NOT NULL DEFAULT 0,
+ ADD COLUMN is_locked TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN locked_at DATETIME NULL;
+CREATE TABLE password_reset_tokens (
+ id INT AUTO_INCREMENT PRIMARY KEY, user_id VARCHAR(64) NOT NULL,
+ token_hash CHAR(64) NOT NULL UNIQUE, expires_at DATETIME NOT NULL,
+ used_at DATETIME NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX(user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE user_sessions (
+ id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(64) NOT NULL, token_hash CHAR(64) NOT NULL UNIQUE,
+ expires_at DATETIME NOT NULL, revoked_at DATETIME NULL,
+ created_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX(user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE auth_rate_limits (
+ id INT AUTO_INCREMENT PRIMARY KEY, rate_key VARCHAR(191) NOT NULL UNIQUE,
+ attempts INT NOT NULL DEFAULT 1, window_start DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 -- Optional examples for an empty development database only. Run once.
 INSERT INTO rewards (title, description, points_required, discount_value) VALUES
 ('Demo voucher 1', 'Example discount in IDR', 100, 10000),

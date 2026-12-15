@@ -33,7 +33,7 @@ export const PickupReviewPage: React.FC = () => {
     );
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!comment.trim()) {
       setError('Please write a short review about your experience.');
@@ -41,7 +41,7 @@ export const PickupReviewPage: React.FC = () => {
     }
     if (!user) return;
     try {
-      submitReview({
+      await submitReview({
         bookingId: booking.id,
         userId: user.id,
         rating,

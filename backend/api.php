@@ -3,7 +3,7 @@ error_reporting(0);
 ini_set('display_errors', 0);
 
 header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Headers: Content-Type, Authorization");
+header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Mapindo-Session");
 header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
 header("Content-Type: application/json; charset=UTF-8");
 
@@ -46,7 +46,57 @@ if (file_exists($configPath)) {
 
 $resource = $_GET['resource'] ?? 'bookings';
 $method   = $_SERVER['REQUEST_METHOD'];
-$input    = json_decode(file_get_contents("php://input"), true) ?? [];
+$action   = $_GET['action'] ?? '';
+$rawBody  = file_get_contents("php://input");
+$input    = [];
+if ($method === 'POST' || $method === 'PUT') {
+    $contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+    if ($contentLength > 0 && ($rawBody === false || $rawBody === '')) {
+        http_response_code(413);
+        echo json_encode(['error' => 'Request payload too large.']);
+        exit();
+    }
+    if ($rawBody !== false && trim($rawBody) !== '') {
+        $decoded = json_decode($rawBody, true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Invalid JSON request body.']);
+            exit();
+        }
+        $input = $decoded;
+    }
+}
+
+// Resolve ownership exclusively from the active server session.
+function denyRepairRequest(int $status): void {
+    http_response_code($status);
+    echo json_encode(['error' => 'Repair data unavailable.']);
+    exit;
+}
+if ($resource === 'bookings') {
+    header('Cache-Control: private, no-store');
+    $token = trim($_SERVER['HTTP_X_MAPINDO_SESSION'] ?? '');
+    if ($token === '') denyRepairRequest(401);
+    $hash = hash('sha256', $token);
+    $now = date('Y-m-d H:i:s');
+    $session = $conn->prepare('SELECT u.id, u.role FROM user_sessions s
+        JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?
+        AND s.revoked_at IS NULL AND s.expires_at > ? AND u.is_locked = 0 LIMIT 1');
+    $session->bind_param('ss', $hash, $now);
+    $session->execute();
+    $actor = $session->get_result()->fetch_assoc();
+    if (!$actor) denyRepairRequest(401);
+    $actorId = (string)$actor['id'];
+    $admin = $actor['role'] === 'admin';
+    if ($method === 'GET') {
+        $sql = "SELECT * FROM bookings";
+        if (!$admin) $sql .= ' WHERE user_id = ?';
+        $read = $conn->prepare($sql . ' ORDER BY created_at DESC');
+        if (!$admin) $read->bind_param('s', $actorId);
+        $read->execute();
+        $repairRows = $read->get_result();
+    }
+}
 
 // ===================== 0. AUTHENTICATION, LOCKOUT & PASSWORD RESET =====================
 if ($resource === 'auth_login' && $method === 'POST') {
@@ -68,7 +118,7 @@ if ($resource === 'auth_login' && $method === 'POST') {
 // ===================== 1. BOOKINGS + AUTO POINTS =====================
 elseif ($resource === 'bookings') {
     if ($method === 'GET') {
-        $res = $conn->query("SELECT * FROM bookings ORDER BY created_at DESC");
+        $res = $repairRows;
         $list = [];
         if ($res) {
             while ($r = $res->fetch_assoc()) {
@@ -101,17 +151,21 @@ elseif ($resource === 'bookings') {
         }
         echo json_encode($list);
     } elseif ($method === 'POST') {
-        $items = (isset($input['items']) && is_array($input['items'])) ? $input['items'] : [$input];
-        $stmt = $conn->prepare("REPLACE INTO bookings (
+        $items = (isset($input['items']) && is_array($input['items'])) ? $input['items'] : (isset($input['id']) ? [$input] : []);
+        $conn->begin_transaction();
+        $update = $conn->prepare("UPDATE bookings SET booking_code = ?, user_id = ?, customer_name = ?, vehicle_json = ?, service_ids_json = ?, service_label = ?, scheduled_date = ?, scheduled_time = ?, damage_items_json = ?, additional_photos_requested = ?, additional_photos_reason = ?, accuracy_confirmed = ?, status = ?, quote_json = ?, locked_quote_json = ?, timeline_json = ?, inspection_result_json = ?, qc_result_json = ?, payment_json = ?, review_json = ?, points_awarded = ?, created_at = ? WHERE id = ? AND user_id = ?");
+        $insert = $conn->prepare("INSERT INTO bookings (
             id, booking_code, user_id, customer_name, vehicle_json, service_ids_json,
             service_label, scheduled_date, scheduled_time, damage_items_json,
             additional_photos_requested, additional_photos_reason, accuracy_confirmed,
             status, quote_json, locked_quote_json, timeline_json,
             inspection_result_json, qc_result_json, payment_json, review_json, points_awarded, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $prevStmt = $conn->prepare("SELECT user_id, points_awarded FROM bookings WHERE id = ? LIMIT 1 FOR UPDATE");
+        $savedCount = 0;
 
         foreach ($items as $item) {
-            if (empty($item['id'])) continue;
+            if (!is_array($item) || empty($item['id'])) continue;
             $id    = (string)$item['id'];
             $code  = (string)($item['bookingCode'] ?? '');
             $uid   = (string)($item['userId'] ?? '');
@@ -135,12 +189,15 @@ elseif ($resource === 'bookings') {
             $rev   = isset($item['review']) ? json_encode($item['review']) : null;
             $cat   = (string)($item['createdAt'] ?? date('c'));
 
-            $escId = $conn->real_escape_string($id);
-            $prevRes = $conn->query("SELECT points_awarded FROM bookings WHERE id = '$escId' LIMIT 1");
-            $awardedMask = 0;
-            if ($prevRes && $row = $prevRes->fetch_assoc()) {
-                $awardedMask = (int)$row['points_awarded'];
+            $prevStmt->bind_param("s", $id);
+            $prevStmt->execute();
+            $prevRes = $prevStmt->get_result();
+            $row = $prevRes->fetch_assoc();
+            if ((!$admin && $uid !== $actorId) || ($row && (string)$row['user_id'] !== $uid)) {
+                $conn->rollback();
+                denyRepairRequest(403);
             }
+            $awardedMask = (int)($row['points_awarded'] ?? 0);
 
             $bonusPoints = 0;
             if (($awardedMask & 1) === 0 && !empty($uid)) {
@@ -162,14 +219,25 @@ elseif ($resource === 'bookings') {
                 $uStmt->execute();
             }
 
-            $stmt->bind_param(
-                "ssssssssssissssssssssis",
-                $id, $code, $uid, $cname, $veh, $sids, $slabel, $sdate, $stime,
-                $dmg, $addPh, $addRs, $acc, $stat, $quote, $lquot, $time, $insp, $qc, $pay, $rev, $awardedMask, $cat
-            );
-            $stmt->execute();
+            if ($row) {
+                $update->bind_param(
+                    "sssssssssisissssssssisss",
+                    $code, $uid, $cname, $veh, $sids, $slabel, $sdate, $stime,
+                    $dmg, $addPh, $addRs, $acc, $stat, $quote, $lquot, $time, $insp, $qc, $pay, $rev, $awardedMask, $cat, $id, $uid
+                );
+                $update->execute();
+            } else {
+                $insert->bind_param(
+                    "ssssssssssisissssssssis",
+                    $id, $code, $uid, $cname, $veh, $sids, $slabel, $sdate, $stime,
+                    $dmg, $addPh, $addRs, $acc, $stat, $quote, $lquot, $time, $insp, $qc, $pay, $rev, $awardedMask, $cat
+                );
+                $insert->execute();
+            }
+            $savedCount++;
         }
-        echo json_encode(["success" => true]);
+        $conn->commit();
+        echo json_encode(["success" => true, "savedCount" => $savedCount]);
     }
 }
 
@@ -194,30 +262,34 @@ elseif ($resource === 'vehicles') {
             }
         }
         echo json_encode($list);
+    } elseif ($method === 'DELETE' || ($method === 'POST' && $action === 'delete')) {
+        $delId = (string)($_GET['id'] ?? $input['id'] ?? '');
+        if ($delId === '') {
+            http_response_code(400);
+            echo json_encode(["error" => "Vehicle ID is required."]);
+            exit();
+        }
+        $delStmt = $conn->prepare("DELETE FROM vehicles WHERE id = ?");
+        $delStmt->bind_param("s", $delId);
+        $delStmt->execute();
+        echo json_encode(["success" => true]);
     } elseif ($method === 'POST') {
-        $items = (isset($input['items']) && is_array($input['items'])) ? $input['items'] : [$input];
-        $keepIds = [];
+        $items = (isset($input['items']) && is_array($input['items'])) ? $input['items'] : (isset($input['id']) ? [$input] : []);
         $stmt = $conn->prepare("REPLACE INTO vehicles (id, user_id, brand, model, year, plate_number, color, body_class, paint_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
         foreach ($items as $item) {
-            if (empty($item['id'])) continue;
+            if (!is_array($item) || empty($item['id'])) continue;
             $id    = (string)$item['id'];
             $uid   = (string)($item['userId'] ?? '');
             $brand = (string)($item['brand'] ?? '');
             $model = (string)($item['model'] ?? '');
-            $year  = (int)($item['year'] ?? 2020);
+            $year  = (string)($item['year'] ?? '2020');
             $plate = (string)($item['plateNumber'] ?? '');
             $color = (string)($item['color'] ?? '');
             $body  = (string)($item['bodyClass'] ?? '');
             $paint = (string)($item['paintType'] ?? '');
 
-            $keepIds[] = "'" . $conn->real_escape_string($id) . "'";
-            $stmt->bind_param("ssssissss", $id, $uid, $brand, $model, $year, $plate, $color, $body, $paint);
+            $stmt->bind_param("sssssssss", $id, $uid, $brand, $model, $year, $plate, $color, $body, $paint);
             $stmt->execute();
-        }
-        if (!empty($keepIds)) {
-            $conn->query("DELETE FROM vehicles WHERE id NOT IN (" . implode(",", $keepIds) . ")");
-        } else {
-            $conn->query("DELETE FROM vehicles");
         }
         echo json_encode(["success" => true]);
     }

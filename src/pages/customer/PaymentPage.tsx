@@ -56,10 +56,17 @@ export const PaymentPage: React.FC = () => {
           : method === 'bank_transfer'
           ? bankProvider
           : 'Credit/Debit Card';
-      processPayment({ bookingId: booking.id, method, provider });
-      setIsProcessing(false);
-      setShowSuccess(true);
-      addToast('success', 'Payment successful!');
+      void processPayment({ bookingId: booking.id, method, provider })
+        .then(() => {
+          setShowSuccess(true);
+          addToast('success', 'Payment successful!');
+        })
+        .catch((err) => {
+          addToast('error', err instanceof Error ? err.message : 'Payment failed.');
+        })
+        .finally(() => {
+          setIsProcessing(false);
+        });
     }, 550);
   };
 

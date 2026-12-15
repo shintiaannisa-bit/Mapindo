@@ -1,3 +1,5 @@
+import { useAuthStore } from '../../store/useAuthStore';
+import { selectTracking } from '../../services/tracking';
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -24,7 +26,7 @@ export const RepairTrackingPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const {
-    bookings,
+    bookings: rows,
     approveQuote,
     declineQuote,
     addCustomerPhotos,
@@ -34,11 +36,17 @@ export const RepairTrackingPage: React.FC = () => {
   const [declineModalOpen, setDeclineModalOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
 
-  const activeBookings = bookings.filter((b) => b.status !== 'Completed');
-  const selected =
-    (id && bookings.find((b) => b.id === id)) ||
-    activeBookings[0] ||
-    bookings[0];
+  const user = useAuthStore(state => state.user);
+  const { bookings, selected } = selectTracking(rows, user?.id, id);
+
+  if (id && !selected) {
+    return (
+      <AppShell title="Repair Tracking">
+        <EmptyState title="Repair unavailable" description="Open your repair list to check your bookings."
+          actionLabel="My Repairs" onAction={() => navigate('/tracking')} />
+      </AppShell>
+    );
+  }
 
   if (!selected) {
     return (
@@ -66,18 +74,18 @@ export const RepairTrackingPage: React.FC = () => {
     !selected.review &&
     selected.status === 'Ready for Pickup';
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
     try {
-      approveQuote(selected.id);
+      await approveQuote(selected.id);
       addToast('success', 'Quote approved! Price is now locked.');
     } catch (err) {
       addToast('error', err instanceof Error ? err.message : 'Failed to approve quote.');
     }
   };
 
-  const handleDecline = () => {
+  const handleDecline = async () => {
     try {
-      declineQuote(selected.id, declineReason);
+      await declineQuote(selected.id, declineReason);
       setDeclineModalOpen(false);
       setDeclineReason('');
       addToast('info', 'Quote declined.');
@@ -92,8 +100,11 @@ export const RepairTrackingPage: React.FC = () => {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
-          addCustomerPhotos(selected.id, itemId, [reader.result]);
-          addToast('success', 'Additional photo uploaded and sent to workshop.');
+          void addCustomerPhotos(selected.id, itemId, [reader.result])
+            .then(() => addToast('success', 'Additional photo uploaded and sent to workshop.'))
+            .catch((err) =>
+              addToast('error', err instanceof Error ? err.message : 'Failed to upload photo.')
+            );
         }
       };
       reader.readAsDataURL(file);

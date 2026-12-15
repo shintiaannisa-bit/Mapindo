@@ -30,7 +30,12 @@ export const AdminOrdersPage: React.FC = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    loadAllBookings();
+    void loadAllBookings();
+    const onFocus = () => {
+      void loadAllBookings();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [loadAllBookings]);
 
   const activeBookings = bookings.filter((b) =>
